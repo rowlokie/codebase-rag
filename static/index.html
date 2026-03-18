@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Codebase RAG — AI Code Intelligence</title>
+    <meta name="description" content="Query any GitHub repository using natural language. AI-powered code understanding.">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg-primary: #0a0e17;
+            --bg-secondary: #111827;
+            --bg-card: rgba(17, 24, 39, 0.7);
+            --bg-input: rgba(30, 41, 59, 0.6);
+            --border: rgba(99, 102, 241, 0.2);
+            --border-glow: rgba(99, 102, 241, 0.5);
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --accent: #6366f1;
+            --accent-light: #818cf8;
+            --accent-glow: rgba(99, 102, 241, 0.3);
+            --success: #34d399;
+            --warning: #fbbf24;
+            --error: #f87171;
+            --code-bg: #1e293b;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Animated gradient background */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background:
+                radial-gradient(ellipse at 20% 50%, rgba(99, 102, 241, 0.08) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 20%, rgba(139, 92, 246, 0.06) 0%, transparent 50%),
+                radial-gradient(ellipse at 50% 80%, rgba(59, 130, 246, 0.05) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 2rem 1.5rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* ─── Header ──────────────────────────────────────── */
+        header {
+            text-align: center;
+            margin-bottom: 3rem;
+        }
+
+        .logo {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .logo-icon {
+            width: 48px; height: 48px;
+            background: linear-gradient(135deg, var(--accent), #a78bfa);
+            border-radius: 14px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.5rem;
+            box-shadow: 0 0 30px var(--accent-glow);
+            animation: pulse 3s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 20px var(--accent-glow); }
+            50% { box-shadow: 0 0 40px var(--accent-glow), 0 0 60px rgba(99,102,241,0.1); }
+        }
+
+        h1 {
+            font-size: 2.25rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--text-primary), var(--accent-light));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.025em;
+        }
+
+        header p {
+            color: var(--text-secondary);
+            font-size: 1rem;
+            margin-top: 0.5rem;
+        }
+
+        /* ─── Cards ───────────────────────────────────────── */
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 1.75rem;
+            backdrop-filter: blur(20px);
+            transition: border-color 0.3s, box-shadow 0.3s;
+            margin-bottom: 1.5rem;
+        }
+
+        .card:hover {
+            border-color: var(--border-glow);
+            box-shadow: 0 0 30px rgba(99,102,241,0.08);
+        }
+
+        .card-title {
+            font-size: 0.85rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--accent-light);
+            margin-bottom: 1.25rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        /* ─── Forms ───────────────────────────────────────── */
+        .input-group {
+            display: flex;
+            gap: 0.75rem;
+            margin-bottom: 0.75rem;
+        }
+
+        input[type="text"] {
+            flex: 1;
+            padding: 0.85rem 1.15rem;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            color: var(--text-primary);
+            font-family: 'Inter', sans-serif;
+            font-size: 0.95rem;
+            outline: none;
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+
+        input[type="text"]:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+
+        input[type="text"]::placeholder { color: var(--text-muted); }
+
+        button {
+            padding: 0.85rem 1.75rem;
+            border: none;
+            border-radius: 10px;
+            font-family: 'Inter', sans-serif;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.25s;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent), #7c3aed);
+            color: white;
+            box-shadow: 0 4px 15px var(--accent-glow);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 25px var(--accent-glow);
+        }
+
+        .btn-primary:active { transform: translateY(0); }
+
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* ─── Status Bar ──────────────────────────────────── */
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.65rem 1rem;
+            background: rgba(30, 41, 59, 0.5);
+            border-radius: 8px;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            min-height: 40px;
+        }
+
+        .status-dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: var(--text-muted);
+            flex-shrink: 0;
+        }
+
+        .status-dot.active {
+            background: var(--success);
+            box-shadow: 0 0 8px rgba(52, 211, 153, 0.5);
+            animation: blink 1.5s infinite;
+        }
+
+        .status-dot.error { background: var(--error); }
+        .status-dot.success { background: var(--success); }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        /* ─── Results ─────────────────────────────────────── */
+        .results-area { margin-top: 1.5rem; }
+
+        .answer-block {
+            margin-bottom: 1.5rem;
+        }
+
+        .answer-block h3 {
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 0.75rem;
+            color: var(--text-primary);
+        }
+
+        .explanation {
+            line-height: 1.75;
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+        }
+
+        .file-refs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 0.75rem;
+        }
+
+        .file-tag {
+            padding: 0.35rem 0.75rem;
+            background: rgba(99, 102, 241, 0.12);
+            border: 1px solid rgba(99, 102, 241, 0.25);
+            border-radius: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            color: var(--accent-light);
+        }
+
+        .snippet-card {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            margin-top: 1rem;
+            overflow: hidden;
+        }
+
+        .snippet-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.6rem 1rem;
+            background: rgba(99, 102, 241, 0.08);
+            border-bottom: 1px solid var(--border);
+            font-size: 0.82rem;
+        }
+
+        .snippet-path {
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--accent-light);
+        }
+
+        .snippet-lines {
+            color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .snippet-body {
+            padding: 1rem;
+            overflow-x: auto;
+        }
+
+        .snippet-body pre {
+            margin: 0;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            line-height: 1.6;
+            color: var(--text-primary);
+            white-space: pre;
+        }
+
+        .snippet-relevance {
+            padding: 0.5rem 1rem;
+            border-top: 1px solid var(--border);
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            font-style: italic;
+        }
+
+        .confidence-bar {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-top: 1rem;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .confidence-track {
+            flex: 1;
+            height: 6px;
+            background: var(--bg-input);
+            border-radius: 3px;
+            overflow: hidden;
+            max-width: 200px;
+        }
+
+        .confidence-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent), var(--success));
+            border-radius: 3px;
+            transition: width 0.5s ease;
+        }
+
+        /* ─── Stats Grid ──────────────────────────────────── */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        .stat-item {
+            text-align: center;
+            padding: 1rem;
+            background: var(--bg-input);
+            border-radius: 10px;
+            border: 1px solid rgba(99,102,241,0.1);
+        }
+
+        .stat-value {
+            font-size: 1.75rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--accent-light), var(--success));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .stat-label {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-top: 0.25rem;
+        }
+
+        /* ─── Spinner ─────────────────────────────────────── */
+        .spinner {
+            width: 18px; height: 18px;
+            border: 2px solid rgba(255,255,255,0.2);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+            display: none;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ─── Responsive ──────────────────────────────────── */
+        @media (max-width: 640px) {
+            .input-group { flex-direction: column; }
+            h1 { font-size: 1.75rem; }
+            .container { padding: 1rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <div class="logo">
+                <div class="logo-icon">⚡</div>
+                <h1>Codebase RAG</h1>
+            </div>
+            <p>AI-powered code intelligence — query any GitHub repository in natural language</p>
+        </header>
+
+        <!-- Ingest Card -->
+        <div class="card" id="ingest-card">
+            <div class="card-title">📦 Ingest Repository</div>
+            <div class="input-group">
+                <input type="text" id="repo-url" placeholder="https://github.com/owner/repo" autocomplete="off">
+                <button class="btn-primary" id="ingest-btn" onclick="ingestRepo()">
+                    <span class="spinner" id="ingest-spinner"></span>
+                    Ingest
+                </button>
+            </div>
+            <div class="status-bar" id="ingest-status">
+                <div class="status-dot" id="ingest-dot"></div>
+                <span id="ingest-msg">Ready — paste a GitHub repo URL to get started</span>
+            </div>
+        </div>
+
+        <!-- Query Card -->
+        <div class="card" id="query-card">
+            <div class="card-title">🔍 Ask a Question</div>
+            <div class="input-group">
+                <input type="text" id="query-input" placeholder="How does the routing system work?" autocomplete="off"
+                       onkeydown="if(event.key==='Enter') queryCode()">
+                <button class="btn-primary" id="query-btn" onclick="queryCode()">
+                    <span class="spinner" id="query-spinner"></span>
+                    Ask
+                </button>
+            </div>
+        </div>
+
+        <!-- Results Area -->
+        <div class="results-area" id="results" style="display:none;">
+            <div class="card">
+                <div class="card-title">💡 Answer</div>
+                <div class="answer-block">
+                    <div class="explanation" id="explanation"></div>
+                    <div class="file-refs" id="file-refs"></div>
+                    <div class="confidence-bar" id="confidence-bar">
+                        <span>Confidence</span>
+                        <div class="confidence-track">
+                            <div class="confidence-fill" id="confidence-fill" style="width:0%"></div>
+                        </div>
+                        <span id="confidence-val">0%</span>
+                    </div>
+                </div>
+                <div id="snippets"></div>
+            </div>
+        </div>
+
+        <!-- Status Card -->
+        <div class="card">
+            <div class="card-title">📊 Index Status</div>
+            <div class="stats-grid" id="stats-grid">
+                <div class="stat-item">
+                    <div class="stat-value" id="stat-repos">0</div>
+                    <div class="stat-label">Repos</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="stat-chunks">0</div>
+                    <div class="stat-label">Chunks</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="stat-vectors">0</div>
+                    <div class="stat-label">Vectors</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API = '/api';
+
+        // ─── Ingest ──────────────────────────────────────────
+        async function ingestRepo() {
+            const url = document.getElementById('repo-url').value.trim();
+            if (!url) return;
+
+            const btn = document.getElementById('ingest-btn');
+            const spinner = document.getElementById('ingest-spinner');
+            const dot = document.getElementById('ingest-dot');
+            const msg = document.getElementById('ingest-msg');
+
+            btn.disabled = true;
+            spinner.style.display = 'block';
+            dot.className = 'status-dot active';
+            msg.textContent = 'Cloning repository...';
+
+            try {
+                const res = await fetch(`${API}/ingest`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ repo_url: url }),
+                });
+
+                const data = await res.json();
+
+                if (res.ok) {
+                    dot.className = 'status-dot success';
+                    msg.textContent = data.message;
+                    refreshStatus();
+                } else {
+                    dot.className = 'status-dot error';
+                    msg.textContent = `Error: ${data.detail || 'Ingestion failed'}`;
+                }
+            } catch (e) {
+                dot.className = 'status-dot error';
+                msg.textContent = `Network error: ${e.message}`;
+            } finally {
+                btn.disabled = false;
+                spinner.style.display = 'none';
+            }
+        }
+
+        // ─── Query ───────────────────────────────────────────
+        async function queryCode() {
+            const query = document.getElementById('query-input').value.trim();
+            if (!query) return;
+
+            const btn = document.getElementById('query-btn');
+            const spinner = document.getElementById('query-spinner');
+
+            btn.disabled = true;
+            spinner.style.display = 'block';
+            document.getElementById('results').style.display = 'none';
+
+            try {
+                const res = await fetch(`${API}/query`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query, top_k: 5 }),
+                });
+
+                const data = await res.json();
+
+                if (res.ok) {
+                    renderResults(data);
+                } else {
+                    alert(`Error: ${data.detail || 'Query failed'}`);
+                }
+            } catch (e) {
+                alert(`Network error: ${e.message}`);
+            } finally {
+                btn.disabled = false;
+                spinner.style.display = 'none';
+            }
+        }
+
+        // ─── Render Results ──────────────────────────────────
+        function renderResults(data) {
+            document.getElementById('results').style.display = 'block';
+
+            // Explanation
+            document.getElementById('explanation').textContent = data.explanation;
+
+            // File references
+            const refsEl = document.getElementById('file-refs');
+            refsEl.innerHTML = '';
+            (data.file_references || []).forEach(f => {
+                const tag = document.createElement('span');
+                tag.className = 'file-tag';
+                tag.textContent = f;
+                refsEl.appendChild(tag);
+            });
+
+            // Confidence
+            const conf = Math.round((data.confidence || 0) * 100);
+            document.getElementById('confidence-fill').style.width = conf + '%';
+            document.getElementById('confidence-val').textContent = conf + '%';
+
+            // Code snippets
+            const snippetsEl = document.getElementById('snippets');
+            snippetsEl.innerHTML = '';
+            (data.code_snippets || []).forEach(s => {
+                const card = document.createElement('div');
+                card.className = 'snippet-card';
+                card.innerHTML = `
+                    <div class="snippet-header">
+                        <span class="snippet-path">${escHtml(s.file_path)}</span>
+                        <span class="snippet-lines">${s.function_name} · L${s.start_line}-${s.end_line}</span>
+                    </div>
+                    <div class="snippet-body"><pre>${escHtml(s.code)}</pre></div>
+                    ${s.relevance ? `<div class="snippet-relevance">${escHtml(s.relevance)}</div>` : ''}
+                `;
+                snippetsEl.appendChild(card);
+            });
+
+            // Smooth scroll
+            document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function escHtml(str) {
+            const div = document.createElement('div');
+            div.appendChild(document.createTextNode(str || ''));
+            return div.innerHTML;
+        }
+
+        // ─── Status ──────────────────────────────────────────
+        async function refreshStatus() {
+            try {
+                const res = await fetch(`${API}/status`);
+                const data = await res.json();
+                document.getElementById('stat-repos').textContent = (data.indexed_repos || []).length;
+                document.getElementById('stat-chunks').textContent = data.total_chunks || 0;
+                document.getElementById('stat-vectors').textContent = data.faiss_index_size || 0;
+            } catch (_) {}
+        }
+
+        // Refresh on load
+        refreshStatus();
+    </script>
+</body>
+</html>
